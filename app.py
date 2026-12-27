@@ -137,18 +137,21 @@ def create_todo():
 def update_todo(todo_id):
     """Cập nhật todo"""
     try:
-        update_data = request.json
-        
-        # Đảm bảo dữ liệu hợp lệ
+        update_data = request.get_json(silent=True)
+        if not isinstance(update_data, dict):
+            return jsonify({'error': 'Dữ liệu cập nhật phải là JSON object'}), 400
+
+        # Use the validated, normalized values rather than the raw request.
         valid, result = validate_todo(update_data, is_update=True)
         if not valid:
             return jsonify({'error': result}), 400
-            
+        update_data = result
+        # Server-owned identity and creation time cannot be changed by a partial update.
+        update_data.pop('id', None)
+        update_data.pop('created_at', None)
+
         data = load_todos()
         todo_list = data['todos']
-        # In update_todo
-        if 'completed' not in update_data:
-            update_data['completed'] = todo['completed']  # Retain the existing value if not provided
         # Tìm và cập nhật todo
         todo_updated = False
         for todo in todo_list:
@@ -160,11 +163,7 @@ def update_todo(todo_id):
                 # Cập nhật thời gian sửa đổi
                 update_data['updated_at'] = datetime.now().isoformat()
                 
-                # Xử lý category đặc biệt
-                if 'category' in update_data and update_data['category'] == '':
-                    update_data['category'] = 'other'
-                
-                # Cập nhật các trường được gửi lên
+                # Cập nhật các trường được gửi lên; trường vắng mặt giữ nguyên giá trị cũ.
                 todo.update(update_data)
                 todo_updated = True
                 
