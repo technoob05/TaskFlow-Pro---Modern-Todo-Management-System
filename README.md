@@ -3,8 +3,8 @@
 A feature-rich task management system built with Flask and modern web technologies, offering a beautiful UI and powerful functionality.
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Python](https://img.shields.io/badge/python-v3.6+-blue.svg)
-![Flask](https://img.shields.io/badge/flask-v2.3.2-green.svg)
+![Python](https://img.shields.io/badge/python-3.12%20tested-blue.svg)
+![Flask](https://img.shields.io/badge/flask-v3.1.3-green.svg)
 ## ScreenShot 
 ![image](https://github.com/user-attachments/assets/3bcaa2ef-7ee1-4770-9bba-d643eb4761cf)
 
@@ -59,8 +59,8 @@ A feature-rich task management system built with Flask and modern web technologi
 
 1. Clone the repository:
 ```bash
-git clone https://github.com/yourusername/taskflow-pro.git
-cd taskflow-pro
+git clone https://github.com/technoob05/TaskFlow-Pro---Modern-Todo-Management-System.git
+cd TaskFlow-Pro---Modern-Todo-Management-System
 ```
 
 2. Create and activate a virtual environment:
@@ -75,14 +75,7 @@ venv\Scripts\activate     # For Windows
 pip install -r requirements.txt
 ```
 
-4. Set up static files:
-```bash
-mkdir static
-cp -r js static/
-cp -r css static/
-```
-
-5. Start the application:
+4. Start the application (static assets are already in `static/`):
 ```bash
 python app.py
 ```
@@ -91,12 +84,14 @@ The application will be available at `http://localhost:5000`
 
 ## 🔧 Configuration
 
-The application uses environment variables for configuration. Create a `.env` file in the project root:
+The development entrypoint uses `todos.json` and `backups/` relative to the working directory. Run the app from the repository root for its bundled static assets. Use only in a trusted development environment: the current entrypoint enables Flask debug mode and binds to all interfaces.
 
-```env
-# Customize these settings
-FLASK_APP=app.py
-FLASK_ENV=development
+## 🧪 Tests
+
+Run the Flask route regression tests without touching existing todos or backups:
+
+```bash
+python -m unittest discover -s tests -v
 ```
 
 ## 📝 Usage
@@ -122,10 +117,10 @@ FLASK_ENV=development
 
 ## 🔒 Security
 
-- Input validation for all task fields
-- XSS protection
+- Category, priority, and progress normalization
 - CORS enabled
-- Automatic file backups
+- File backups before saving
+- No user authentication yet; keep the application on a trusted development machine
 
 ## 💡 Contributing
 
