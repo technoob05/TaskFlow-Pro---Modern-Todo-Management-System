@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 APP_FILE = Path(__file__).resolve().parents[1] / "app.py"
@@ -22,6 +23,7 @@ class TodoUpdates(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         module.app.config["TESTING"] = True
+        self.module = module
         self.client = module.app.test_client()
         response = self.client.post("/api/todos", json={
             "title": "Synthetic task", "description": "Fixture", "completed": True, "progress": 30,
@@ -77,6 +79,65 @@ class TodoUpdates(unittest.TestCase):
         self.assertEqual(todo["created_at"], self.original["created_at"])
         self.assertEqual(self.client.delete(self.endpoint).status_code, 204)
         self.assertEqual(self.client.get("/api/todos").get_json(), [])
+
+
+    def test_failed_backup_preserves_original(self):
+        live = Path(self.module.JSON_FILE)
+        before = live.read_bytes()
+        with patch.object(self.module, "create_backup", side_effect=OSError("synthetic backup failure")):
+            response = self.client.post("/api/todos", json={"title": "Not backed up"})
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(live.read_bytes(), before)
+        self.assertEqual(list(live.parent.glob(".todos.json.*.tmp")), [])
+
+    def test_failed_serialization_does_not_truncate_live_todos(self):
+        live = Path(self.module.JSON_FILE)
+        before = live.read_bytes()
+
+        def write_then_fail(_data, file, **_kwargs):
+            file.write('{"todos": [')
+            raise OSError("synthetic write failure after partial output")
+
+        with patch.object(self.module.json, "dump", side_effect=write_then_fail):
+            response = self.client.post("/api/todos", json={"title": "Another synthetic task"})
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(live.read_bytes(), before)
+        self.assertEqual(self.client.get("/api/todos").get_json(), [self.original])
+        self.assertEqual(list(live.parent.glob(".todos.json.*.tmp")), [])
+
+    def test_failed_atomic_replace_preserves_original(self):
+        live = Path(self.module.JSON_FILE)
+        before = live.read_bytes()
+        with patch.object(self.module.os, "replace", side_effect=OSError("synthetic replace failure")):
+            response = self.client.put(self.endpoint, json={"title": "Never committed"})
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(live.read_bytes(), before)
+        self.assertEqual(self.client.get("/api/todos").get_json(), [self.original])
+        self.assertEqual(list(live.parent.glob(".todos.json.*.tmp")), [])
+
+    def test_failed_fsync_preserves_original(self):
+        live = Path(self.module.JSON_FILE)
+        before = live.read_bytes()
+        with patch.object(self.module.os, "fsync", side_effect=OSError("synthetic fsync failure")):
+            response = self.client.post("/api/todos", json={"title": "Not durable enough"})
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(live.read_bytes(), before)
+        self.assertEqual(list(live.parent.glob(".todos.json.*.tmp")), [])
+
+    def test_failed_first_save_leaves_file_absent(self):
+        live = Path(self.module.JSON_FILE)
+        live.unlink()
+        with patch.object(self.module.os, "replace", side_effect=OSError("synthetic replace failure")):
+            self.assertFalse(self.module.save_todos({"todos": []}))
+        self.assertFalse(live.exists())
+        self.assertEqual(list(live.parent.glob(".todos.json.*.tmp")), [])
+
+    def test_successful_replace_persists_complete_document_and_cleans_temp(self):
+        live = Path(self.module.JSON_FILE)
+        response = self.client.post("/api/todos", json={"title": "Second synthetic task"})
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.client.get("/api/todos").get_json(), [self.original, response.get_json()])
+        self.assertEqual(list(live.parent.glob(".todos.json.*.tmp")), [])
 
 
 if __name__ == "__main__":

@@ -94,6 +94,20 @@ Run the Flask route regression tests without touching existing todos or backups:
 python -m unittest discover -s tests -v
 ```
 
+### Persistence model (optional Lean 4.35.0)
+
+```sh
+lean formal/AtomicSave.lean
+```
+
+The model proves an atomic-save contract for a single writer: failed backup,
+staged write, flush or replacement leaves the old destination unchanged;
+a successful replacement publishes the complete new payload. The Python
+regressions exercise the actual Flask routes with injected I/O failures
+and temporary synthetic task files. The proof assumes same-filesystem atomic
+replacement and does not prove Python code, concurrent updates, filesystem
+crash durability, or directory fsync after sudden power loss.
+
 ## 📝 Usage
 
 ### Task Management

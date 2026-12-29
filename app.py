@@ -4,6 +4,7 @@ import json
 from datetime import datetime
 import os
 import uuid
+import tempfile
 
 app = Flask(__name__, static_url_path='/static')
 CORS(app)
@@ -45,15 +46,34 @@ def load_todos():
         return {"todos": []}
 
 def save_todos(data):
-    """Lưu todos với backup"""
+    """Lưu todos với backup và thay thế atomic sau khi ghi thành công."""
+    temporary = None
     try:
         create_backup()  # Tạo backup trước khi lưu
-        with open(JSON_FILE, 'w', encoding='utf-8') as file:
+        destination = os.path.abspath(JSON_FILE)
+        # Write in the destination directory (same filesystem). A failed dump,
+        # flush, fsync or replace cannot truncate the previous live file.
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', dir=os.path.dirname(destination),
+            prefix='.' + os.path.basename(destination) + '.', suffix='.tmp', delete=False,
+        ) as file:
+            temporary = file.name
             json.dump(data, file, ensure_ascii=False, indent=4)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, destination)
+        temporary = None
         return True
     except Exception as e:
         print(f"Lỗi khi lưu file JSON: {str(e)}")
         return False
+    finally:
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                # The live file is unaffected; failed cleanup is best-effort.
+                pass
 
 
 @app.route('/')
